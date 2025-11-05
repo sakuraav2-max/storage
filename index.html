@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CloudBox — Cloud Storage</title>
+  <style>
+    :root {
+      --bg: #071427;
+      --panel: #0e2940;
+      --muted: #9fb3c8;
+      --text: #e6f3fb;
+      --accent: #4fc3f7;
+      --glass: rgba(255,255,255,0.03);
+      --success: #7ee787;
+    }
+    *{box-sizing:border-box;}
+    html,body{
+      height:100%;
+      margin:0;
+      font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Arial;
+      color:var(--text);
+      background:linear-gradient(180deg,var(--bg),#041225);
+    }
+    .app{width:100%;height:100vh;padding:20px;display:flex;flex-direction:column;margin:0;}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px;}
+    .brand{display:flex;align-items:center;gap:12px;}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#1db7ff);display:flex;align-items:center;justify-content:center;font-weight:800;color:#082232;}
+    .brand h1{font-size:20px;margin:0;}
+    .search{flex:1;display:flex;justify-content:center;}
+    .search input{width:60%;min-width:220px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:#ffffff;color:#04202a;outline:none;}
+    .actions{display:flex;gap:10px;align-items:center;}
+    .btn{background:var(--accent);border:none;padding:10px 14px;border-radius:10px;color:#04202a;font-weight:700;cursor:pointer;}
+    .ghost{background:transparent;border:1px solid rgba(255,255,255,0.1);padding:9px 12px;border-radius:10px;color:var(--muted);cursor:pointer;}
+    .layout{display:grid;grid-template-columns:280px 1fr;gap:24px;flex:1;min-height:0;}
+    .sidebar{background:var(--panel);padding:18px;border-radius:12px;}
+    .nav{display:flex;flex-direction:column;gap:8px;}
+    .nav a{display:flex;gap:10px;align-items:center;padding:10px;border-radius:8px;color:var(--muted);text-decoration:none;transition:all .2s;}
+    .nav a:hover{background:rgba(79,195,247,0.1);color:var(--text);}
+    .nav a.active{background:rgba(79,195,247,0.2);color:var(--accent);font-weight:600;}
+    .main{display:flex;flex-direction:column;}
+    .stats{display:flex;gap:12px;margin-bottom:16px;}
+    .stat{flex:1;padding:14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.05);}
+    .stat h3{margin:0 0 8px;}
+    .stat p{color:var(--muted);margin:0;}
+    .drive{background:var(--panel);padding:16px;border-radius:12px;flex:1;display:flex;flex-direction:column;}
+    .drive-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+    .upload{display:flex;gap:10px;align-items:center;}
+    .upload input[type=file]{display:none;}
+    .upload label{cursor:pointer;}
+    .files-container{flex:1;overflow-y:auto;padding-right:8px;}
+    .files-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}
+    .file-card{background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.05);}
+    .file-thumb{height:100px;border-radius:8px;background:linear-gradient(135deg,#09273a,#124e72);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;}
+    .file-meta{margin-top:8px;display:flex;justify-content:space-between;align-items:center;}
+    .muted{color:var(--muted);}
+    footer{margin-top:20px;color:var(--muted);font-size:13px;text-align:center;}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo">☁</div>
+        <h1>CloudBox</h1>
+      </div>
+      <div class="search">
+        <input type="text" id="searchInput" placeholder="Search files...">
+      </div>
+      <div class="actions">
+        <button class="ghost">Upgrade</button>
+        <button class="btn" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <nav class="nav">
+          <a href="#" class="active">📁 All Files</a>
+          <a href="#">⭐ Starred</a>
+          <a href="#">🕒 Recent</a>
+          <a href="#">🗑 Trash</a>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <div class="stats">
+          <div class="stat">
+            <h3>Storage Used</h3>
+            <p id="storageUsed">0 MB / 2000 MB</p>
+          </div>
+          <div class="stat">
+            <h3>Total Files</h3>
+            <p id="fileCount">0 files</p>
+          </div>
+        </div>
+
+        <div class="drive">
+          <div class="drive-head">
+            <div class="upload">
+              <label for="fileInput">📤 Upload File</label>
+              <input id="fileInput" type="file" multiple>
+              <button class="ghost" onclick="createFolder()">+ New Folder</button>
+            </div>
+          </div>
+
+          <div class="files-container">
+            <div id="fileGrid" class="files-grid"></div>
+          </div>
+        </div>
+
+        <footer>© 2025 CloudBox. All rights reserved.</footer>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const fileGrid = document.getElementById('fileGrid');
+    const fileInput = document.getElementById('fileInput');
+    const storageUsed = document.getElementById('storageUsed');
+    const fileCount = document.getElementById('fileCount');
+    const searchInput = document.getElementById('searchInput');
+
+    let files = [];
+
+    fileInput.addEventListener('change', (event) => {
+      for (let file of event.target.files) {
+        files.push({ name: file.name, size: file.size });
+      }
+      updateFiles();
+    });
+
+    function createFolder() {
+      const folderName = prompt("Enter folder name:");
+      if (folderName) {
+        files.push({ name: folderName + "/", size: 0, isFolder: true });
+        updateFiles();
+      }
+    }
+
+    function deleteFile(index) {
+      files.splice(index, 1);
+      updateFiles();
+    }
+
+    function updateFiles() {
+      fileGrid.innerHTML = '';
+      let totalSize = 0;
+
+      files
+        .filter(f => f.name.toLowerCase().includes(searchInput.value.toLowerCase()))
+        .forEach((file, index) => {
+          totalSize += file.size;
+
+          const card = document.createElement('div');
+          card.className = 'file-card';
+          card.innerHTML = `
+            <div class="file-thumb">${file.isFolder ? "📁" : "📄"}</div>
+            <div class="file-meta">
+              <span class="name">${file.name}</span>
+              <span class="muted" onclick="deleteFile(${index})" style="cursor:pointer;">❌</span>
+            </div>
+          `;
+          fileGrid.appendChild(card);
+        });
+
+      fileCount.textContent = `${files.length} files`;
+      storageUsed.textContent = `${(totalSize / 1024 / 1024).toFixed(2)} MB / 2000 MB`;
+    }
+
+    searchInput.addEventListener('input', updateFiles);
+
+    function logout() {
+      alert("Logging out... (demo only)");
+    }
+  </script>
+</body>
+</html>
